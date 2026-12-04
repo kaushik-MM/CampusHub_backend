@@ -1,45 +1,56 @@
-const express=require('express');
-const mongoose=require('mongoose')
 
-const port=400;
-const UserModel=require('./Models/UserModel');
-const UserController=require('./Controllers/UserController');
+const express = require('express');
+const mongoose = require('mongoose');
+const path = require('path');
+const cors = require('cors');
+
+const port = 400;
+
+const UserModel = require('./Models/UserModel');
+const UserController = require('./Controllers/UserController');
 
 const UserRouter = require('./Routes/UserRouter');
-const ClubRouter=require('./Routes/ClubRouter')
-const PostRouter=require('./Routes/PostRouter')
+const ClubRouter = require('./Routes/ClubRouter');
+const PostRouter = require('./Routes/PostRouter');
 
-const Club=require('./Models/ClubModel');
-const cors=require('cors')
-const app=express();
+const Club = require('./Models/ClubModel');
+
+const app = express();
 const http = require('http');
 const { Server } = require('socket.io');
 
+// MongoDB Connection
 mongoose.connect('mongodb://localhost:27017/Campus_Connect')
-.then(()=>console.log('Mongodb Connected'))
-.catch((err)=>console.log(err))
+    .then(() => console.log('MongoDB Connected'))
+    .catch((err) => console.log('MongoDB Connection Error:', err));
 
+// Event Status Job
 const {
-  startEventStatusJob
+    startEventStatusJob
 } = require('./jobs/eventStatusJob');
 
 startEventStatusJob();
 
+// CORS Configuration
 app.use(cors({
-    origin:"http://localhost:5173",
-    methods:['POST','PUT','GET','PATCH','DELETE']
-}))
+    origin: "http://localhost:5173",
+    methods: ['POST', 'PUT', 'GET', 'PATCH', 'DELETE'],
+    credentials: true
+}));
 
-app.use('/events',express.static('events'));
-app.use('/clubs',express.static('clubs'));
-app.use('/posts',express.static('posts'));
+// Static Folders
+app.use('/events', express.static(path.join(__dirname, 'events')));
+app.use('/clubs', express.static(path.join(__dirname, 'clubs')));
+app.use('/posts', express.static(path.join(__dirname, 'posts')));
 
-app.use(express.json())
-app.use(express.urlencoded({extended:false}))
+// Body Parsers
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 
-app.use('/club',ClubRouter)
-app.use('/api',UserRouter)
-app.use('/post',PostRouter)
+// API Routes
+app.use('/club', ClubRouter);
+app.use('/api', UserRouter);
+app.use('/post', PostRouter);
 
 // Create HTTP Server
 const server = http.createServer(app);
@@ -48,7 +59,8 @@ const server = http.createServer(app);
 const io = new Server(server, {
     cors: {
         origin: "http://localhost:5173",
-        methods: ['GET', 'POST', 'PUT', 'DELETE']
+        methods: ['GET', 'POST', 'PUT', 'DELETE'],
+        credentials: true
     }
 });
 
@@ -111,7 +123,6 @@ io.on('connection', (socket) => {
 
     });
 
-
     // Leave Club Chat Room
     socket.on('leaveClub', (clubId) => {
 
@@ -120,7 +131,6 @@ io.on('connection', (socket) => {
         console.log(`Socket ${socket.id} left club ${clubId}`);
 
     });
-
 
     // Disconnect
     socket.on('disconnect', () => {
@@ -131,9 +141,8 @@ io.on('connection', (socket) => {
 
 });
 
-
-
-server.listen(port,()=>{
+// Start Server
+server.listen(port, () => {
     console.log(`Server is running on port ${port}`);
     console.log('Socket.IO is ready');
-})
+});
