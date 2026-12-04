@@ -20,7 +20,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 
 // MongoDB Connection
-mongoose.connect('mongodb://localhost:27017/Campus_Connect')
+mongoose.connect('mongodb+srv://kaushikmaharana124_db_user:Vnm8mJepQgz1TKAq@cluster0.4mxp9fx.mongodb.net/Campushub')
     .then(() => console.log('MongoDB Connected'))
     .catch((err) => console.log('MongoDB Connection Error:', err));
 
