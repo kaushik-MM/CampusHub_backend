@@ -33,7 +33,7 @@ startEventStatusJob();
 
 // CORS Configuration
 app.use(cors({
-    origin: ["http://localhost:5173","https://campus-hub-frontend-git-main-kaushik-mm.vercel.app/"],
+    origin: "https://campus-hub-frontend-git-main-kaushik-mm.vercel.app",
     methods: ['POST', 'PUT', 'GET', 'PATCH', 'DELETE'],
     credentials: true
 }));
