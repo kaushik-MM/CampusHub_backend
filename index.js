@@ -1,190 +1,173 @@
 
-const express = require('express');
-const mongoose = require('mongoose');
-const path = require('path');
-const cors = require('cors');
-const http = require('http');
-const { Server } = require('socket.io');
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+const path = require("path");
+const http = require("http");
+const { Server } = require("socket.io");
 
-const port = process.env.PORT || 400;
+// Routes
+const UserRouter = require("./Routes/UserRouter");
+const ClubRouter = require("./Routes/ClubRouter");
+const PostRouter = require("./Routes/PostRouter");
 
-const UserRouter = require('./Routes/UserRouter');
-const ClubRouter = require('./Routes/ClubRouter');
-const PostRouter = require('./Routes/PostRouter');
+// Models
+const Club = require("./Models/ClubModel");
 
-const Club = require('./Models/ClubModel');
+// Event status job
+const { startEventStatusJob } = require("./jobs/eventStatusJob");
 
 const app = express();
+const server = http.createServer(app);
 
-// ===============================
-// MongoDB Connection
-// ===============================
+// Render port
+const PORT = process.env.PORT || 400;
 
-mongoose.connect(process.env.MONGO_URI)
-    .then(() => {
-        console.log('MongoDB Connected');
-    })
-    .catch((err) => {
-        console.log('MongoDB Connection Error:', err);
-    });
-
-// ===============================
-// Event Status Job
-// ===============================
-
-const { startEventStatusJob } = require('./jobs/eventStatusJob');
-
-// ===============================
-// CORS Configuration
-// ===============================
-
+// Allowed frontend origins
 const allowedOrigins = [
-    'http://localhost:5173',
-    'https://campus-hub-frontend-mh2l5m9cc-kaushik-mm.vercel.app',
-    'https://campus-hub-frontend-git-main-kaushik-mm.vercel.app'
+    "http://localhost:5173",
+    "https://campus-hub-frontend-neon.vercel.app",
+    "https://campus-hub-frontend-mh2l5m9cc-kaushik-mm.vercel.app",
+    "https://campus-hub-frontend-git-main-kaushik-mm.vercel.app"
 ];
 
+// CORS configuration
 const corsOptions = {
     origin: function (origin, callback) {
+        // Allow requests without an Origin header
         if (!origin || allowedOrigins.includes(origin)) {
             callback(null, true);
         } else {
-            console.log('Blocked CORS Origin:', origin);
-            callback(new Error('Not allowed by CORS'));
+            console.log("Blocked CORS Origin:", origin);
+            callback(new Error("Not allowed by CORS"));
         }
     },
-
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    credentials: true,
-    optionsSuccessStatus: 204
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true
 };
 
+// CORS must be before API routes
 app.use(cors(corsOptions));
 
-// ===============================
-// Body Parsers
-// ===============================
-
+// Body parsers
 app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
+app.use(express.urlencoded({ extended: true }));
 
-// ===============================
-// Static Folders
-// ===============================
+// Static folders
+app.use("/events", express.static(path.join(__dirname, "events")));
+app.use("/clubs", express.static(path.join(__dirname, "clubs")));
+app.use("/posts", express.static(path.join(__dirname, "posts")));
 
-app.use('/events', express.static(path.join(__dirname, 'events')));
-app.use('/clubs', express.static(path.join(__dirname, 'clubs')));
-app.use('/posts', express.static(path.join(__dirname, 'posts')));
+// API routes
+app.use("/api", UserRouter);
+app.use("/club", ClubRouter);
+app.use("/post", PostRouter);
 
-// ===============================
-// API Routes
-// ===============================
+// Health check
+app.get("/", (req, res) => {
+    res.send("Campus Connect Backend is running");
+});
 
-app.use('/club', ClubRouter);
-app.use('/api', UserRouter);
-app.use('/post', PostRouter);
-
-// ===============================
-// HTTP Server
-// ===============================
-
-const server = http.createServer(app);
-
-// ===============================
-// Socket.IO Configuration
-// ===============================
-
+// Create Socket.IO server
 const io = new Server(server, {
     cors: {
         origin: allowedOrigins,
-        methods: ['GET', 'POST', 'PUT', 'DELETE'],
+        methods: ["GET", "POST"],
         credentials: true
     }
 });
 
-app.set('io', io);
+// Make io available in Express routes
+app.set("io", io);
 
-// ===============================
-// Socket.IO Connection
-// ===============================
+console.log("Socket.IO is ready");
 
-io.on('connection', (socket) => {
+// Socket.IO club chat
+io.on("connection", (socket) => {
+    console.log("User connected:", socket.id);
 
-    console.log('User connected:', socket.id);
-
-    socket.on('joinClub', async ({ clubId, userId }) => {
-
+    // Join a club chat room
+    socket.on("joinClub", async ({ clubId, userId }) => {
         try {
-
             if (
                 !mongoose.Types.ObjectId.isValid(clubId) ||
                 !mongoose.Types.ObjectId.isValid(userId)
             ) {
-                return socket.emit('chatError', {
-                    message: 'Invalid club ID or user ID'
+                socket.emit("chatError", {
+                    message: "Invalid club or user ID"
                 });
+                return;
             }
 
-            const club = await Club.findOne({
-                _id: clubId,
-                members: userId,
-                status: 'active'
-            });
+            const club = await Club.findById(clubId);
 
-            if (!club) {
-                return socket.emit('chatError', {
-                    message: 'You are not authorized to join this club chat'
+            if (!club || club.status !== "active") {
+                socket.emit("chatError", {
+                    message: "Club not found or inactive"
                 });
+                return;
             }
 
-            socket.join(`club:${clubId}`);
+            const isMember = club.members.some(
+                (member) => member.toString() === userId.toString()
+            );
 
-            console.log(`User ${userId} joined club chat ${clubId}`);
+            if (!isMember) {
+                socket.emit("chatError", {
+                    message: "You are not a member of this club"
+                });
+                return;
+            }
 
-            socket.emit('joinedClub', {
+            const roomName = `club:${clubId}`;
+
+            socket.join(roomName);
+
+            socket.emit("joinedClub", {
                 clubId,
-                message: 'Successfully joined club chat'
+                message: "Joined club chat successfully"
             });
+
+            console.log(`${userId} joined ${roomName}`);
 
         } catch (error) {
+            console.error("Join club error:", error);
 
-            console.log('Socket Join Error:', error);
-
-            socket.emit('chatError', {
-                message: 'Unable to join club chat'
+            socket.emit("chatError", {
+                message: "Unable to join club chat"
             });
-
         }
-
     });
 
-    socket.on('leaveClub', (clubId) => {
-
-        socket.leave(`club:${clubId}`);
-
-        console.log(`Socket ${socket.id} left club ${clubId}`);
-
+    // Leave a club chat room
+    socket.on("leaveClub", ({ clubId }) => {
+        if (clubId) {
+            socket.leave(`club:${clubId}`);
+            console.log(`Socket ${socket.id} left club:${clubId}`);
+        }
     });
 
-    socket.on('disconnect', () => {
-
-        console.log('User disconnected:', socket.id);
-
+    // Disconnect
+    socket.on("disconnect", () => {
+        console.log("User disconnected:", socket.id);
     });
-
 });
 
-// ===============================
-// Start Server
-// ===============================
+// MongoDB connection
+mongoose
+    .connect(process.env.MONGO_URI)
+    .then(() => {
+        console.log("MongoDB Connected");
+    })
+    .catch((error) => {
+        console.error("MongoDB Connection Error:", error.message);
+    });
 
-server.listen(port, () => {
+// Start server
+server.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
 
-    console.log(`Server is running on port ${port}`);
-    console.log('Socket.IO is ready');
-
-    // Start event job after server starts
+    // Start event status update job
     startEventStatusJob();
-
 });
