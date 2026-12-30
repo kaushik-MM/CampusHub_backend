@@ -28,7 +28,8 @@ const allowedOrigins = [
     "http://localhost:5173",
     "https://campus-hub-frontend-neon.vercel.app",
     "https://campus-hub-frontend-mh2l5m9cc-kaushik-mm.vercel.app",
-    "https://campus-hub-frontend-git-main-kaushik-mm.vercel.app"
+    "https://campus-hub-frontend-git-main-kaushik-mm.vercel.app",
+    "https://campus-hub-frontend-7e0ojd1rl-kaushik-mm.vercel.app"
 ];
 
 // CORS configuration
